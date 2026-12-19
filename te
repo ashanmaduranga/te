@@ -1,4 +1,4 @@
-<Q1>
+<Q1>---------------------------------------------------
 PowerShell
 Get-NetAdapter
 --
@@ -23,7 +23,8 @@ Set-TimeZone -Id "Sri Lanka Standard Time"
 Rename-Computer -NewName "UNI-SRV01" -Restart
 --
 
-Q2
+Q2 -----------------------------------------------------------
+
 Install-WindowsFeature -Name AD DS
 
 Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools
@@ -34,4 +35,279 @@ Install-ADDSForest -DomainName "univotech.local" `
     -InstallDns:$true `
     -SafeModeAdministratorPassword (ConvertTo-SecureString "Unv@2026!Pass" -AsPlainText -Force) `
     -Force
+
+<Q3> -----------------------------------------------------------
+
+Import-MarketingUsers.ps1 සහ MarketingUsers.csv දෙකම C:\practice\ folder එක ඇතුළට copy කරන්න.   (Q4 එකටත් ලෑස්ති කරලා තියාගන්න) univotec_wallpaper.jpg එක C:\Practice_Files\Wallpaper\ folder එකට copy කරන්න. 
+-----------------  
+
+Import-Module ActiveDirectory
+
+# 1. Root OU: UNIVOTECH & Child OUs
+New-ADOrganizationalUnit -Name "UNIVOTECH" -Path "DC=univotech,DC=local" -ErrorAction SilentlyContinue
+$parent = "OU=UNIVOTECH,DC=univotech,DC=local"
+"Admin", "Finance", "Marketing", "Support" | ForEach-Object {
+    New-ADOrganizationalUnit -Name $_ -Path $parent -ErrorAction SilentlyContinue
+}
+
+# 2. Create 5 Finance Users (Initial password: Unv@2025)
+$pass = ConvertTo-SecureString "Unv@2025" -AsPlainText -Force
+$finOU = "OU=Finance,OU=UNIVOTECH,DC=univotech,DC=local"
+
+$users = @(
+    @{First="Sahan";  Last="Perera";      User="sperera"},
+    @{First="Dilani"; Last="Fernando";    User="dfernando"},
+    @{First="Amal";   Last="Jayasuriya";  User="ajayasuriya"},
+    @{First="Rashmi"; Last="Weerasinghe"; User="rweerasinghe"},
+    @{First="Ruwan";  Last="De Silva";    User="rdesilva"}
+)
+
+foreach ($u in $users) {
+    $name = "$($u.First) $($u.Last)"
+    if (-not (Get-ADUser -Filter "SamAccountName -eq '$($u.User)'" -ErrorAction SilentlyContinue)) {
+        New-ADUser -Name $name -GivenName $u.First -Surname $u.Last `
+            -SamAccountName $u.User -UserPrincipalName "$($u.User)@univotech.local" `
+            -Path $finOU -AccountPassword $pass -Enabled $true -ChangePasswordAtLogon $true
+        Write-Host "Created $($u.User)" -ForegroundColor Green
+    }
+}
+
+
+--------Marketing Users 20----------------
+cd C:\practice
+Set-ExecutionPolicy -Scope Process RemoteSigned
+.\Import-MarketingUsers.ps1
+
+------------
+-----Verify කරන්න--------
+
+# Finance Users 5 දෙනා බලන්න
+Get-ADUser -Filter * -SearchBase "OU=Finance,OU=UNIVOTECH,DC=univotech,DC=local" | Select-Object Name, SamAccountName
+
+# Marketing Users ගණන බලන්න (20ක් වෙන්න ඕනේ)
+(Get-ADUser -Filter * -SearchBase "OU=Marketing,OU=UNIVOTECH,DC=univotech,DC=local").Count
+
+------------------Unv@2026!Pass---
+
+
+Q4------ Group Policy and Domain Security----
+A. Default Domain Password & Lockout Policy (PowerShell)PowerShell (Run as Administrator) එකේ මේ command එක run කරන්න:
+
+PowerShell-----------------
+
+Set-ADDefaultDomainPasswordPolicy -Identity "univotech.local" `
+    -MinPasswordLength 10 `
+    -ComplexityEnabled $true `
+    -LockoutThreshold 3 `
+    -LockoutDuration "00:30:00" `
+    -LockoutObservationWindow "00:30:00"
+
+# Verify
+Get-ADDefaultDomainPasswordPolicy | Select-Object MinPasswordLength, ComplexityEnabled, LockoutThreshold, LockoutDuration, LockoutObservationWindow
+---------------------------------
+
+Verification: MinPasswordLength: 10, ComplexityEnabled: True, LockoutThreshold: 3, LockoutDuration: 00:30:00 කියලා පෙන්නන්න ඕනේ.
+------------------
+B. Wallpaper & UserFolders Folders හදලා Share කරන්න (PowerShell)Sir දීපු univotec_wallpaper.jpg එක C:\Practice_Files\Wallpaper\ එකට copy කරලා, මේ command එකෙන් share දෙකම එකපාර හදන්න:
+PowerShell------------------------------
+
+# 1. Create Folders
+New-Item -Path "C:\Practice_Files\Wallpaper" -ItemType Directory -Force
+New-Item -Path "C:\Practice_Files\UserFolders" -ItemType Directory -Force
+
+# 2. Share Folders (Hidden Shares $)
+New-SmbShare -Name "Wallpaper$" -Path "C:\Practice_Files\Wallpaper" -ReadAccess "Domain Users" -FullAccess "Administrators"
+New-SmbShare -Name "UserFolders$" -Path "C:\Practice_Files\UserFolders" -FullAccess "Authenticated Users","Administrators"
+-----------------------------------------------------
+
+(Note: univotec_wallpaper.jpg image එක C:\Practice_Files\Wallpaper\ folder එකට copy කරන්න අමතක කරන්න එපා!)
+
+----------------------------------------
+C. UNV Security Policy GPO එක (GPMC - GUI)
+1.Server Manager → Tools → Group Policy Management (GPMC) open කරන්න.
+
+univotech.local → UNIVOTECH OU එක උඩ Right-click → Create a GPO in this domain, and Link it here...
+
+නම " UNV Security Policy " දීලා OK කරන්න.
+
+UNV Security Policy උඩ Right-click → Edit. මේ settings 4 දාන්න:
+
+##USB Storage Disable:Computer Configuration → Policies → Administrative Templates → System → Removable Storage Access → All Removable Storage classes: Deny all access → Enabled
+
+##Control Panel Disable:   User Configuration → Policies → Administrative Templates → Control Panel → Prohibit access to Control Panel and PC settings → Enabled
+
+##Guest Account Disable:Computer Configuration → Policies → Windows Settings → Security Settings → Local Policies → Security Options → Accounts: Guest account status → Disabled
+
+
+##Desktop Wallpaper (univotec_wallpaper.jpg):User Configuration → Policies → Administrative Templates → Desktop → Desktop → Desktop Wallpaper → Enabled
+
+Wallpaper Name: \\UNI-SRV01\Wallpaper$\univotec_wallpaper.jpg
+
+Wallpaper Style: Fill → OK   
+
+
+D. Finance Desktop Redirection GPO එක (GPMC - GUI) --- Tools → Group Policy Management---
+
+1 GPMC එකේ Finance OU එක උඩ Right-click → Create a GPO in this domain, and Link it here... → නම "Finance Desktop Redirection" → OK.
+
+ඒක උඩ Right-click → Edit.
+
+User Configuration → Policies → Windows Settings → Folder Redirection → Desktop උඩ Right-click → Properties.
+
+##Setting: Basic - Redirect everyone's folder to the same location
+
+Target folder location: Create a folder for each user under the root path
+
+
+Root Path: \\UNI-SRV01\UserFolders$ → Apply → Yes → OK.  
+
+ E. Group Policy Update කරන්නPowerShell එකේ මේ command එක run කරන්න:PowerShell
+----------------------
+gpupdate /force
+
+-----------
+
+
+Q5------------------------------------------
+Hardware tab → Add... → Hard Disk → Next → Next → Create a new virtual disk → Next.
+-----------------------------------------------------------
+# 1. Create Folders on D:\
+New-Item -Path "D:\Shares\Finance" -ItemType Directory -Force
+New-Item -Path "D:\Shares\Support" -ItemType Directory -Force
+
+# 2. Create Global Security Groups (Finance & Support)
+New-ADGroup -Name "Finance" -GroupScope Global -GroupCategory Security -Path "OU=Finance,OU=UNIVOTECH,DC=univotech,DC=local" -ErrorAction SilentlyContinue
+New-ADGroup -Name "Support" -GroupScope Global -GroupCategory Security -Path "OU=Support,OU=UNIVOTECH,DC=univotech,DC=local" -ErrorAction SilentlyContinue
+
+# 3. Add all 5 Finance users to the Finance Group
+Add-ADGroupMember -Identity "Finance" -Members "sperera","dfernando","ajayasuriya","rweerasinghe","rdesilva"
+
+# 4. Remove old C:\ FINShare if it exists, then create on D:\Shares\Finance
+Remove-SmbShare -Name "FINShare" -Force -ErrorAction SilentlyContinue
+New-SmbShare -Name "FINShare" -Path "D:\Shares\Finance" -ChangeAccess "UNIVOTECH\Finance" -ReadAccess "UNIVOTECH\Support" -FullAccess "Administrators"
+
+# 5. Verify Group Members & Share
+Get-ADGroupMember -Identity "Finance" | Select-Object Name, SamAccountName
+Get-SmbShare -Name "FINShare" | Get-SmbShareAccess
+
+
+---------------------------
+
+
+Question 05 ඉවර කරන්න ඉතිරි පියවර 2 (GUI):1.NTFS Permissions දාන්න:
+D:\Shares\Finance folder එක උඩ Right-click → Properties → Security tab → Edit... click කරන්න.Add... ගිහින් Finance group එක add කරලා Modify (Allow) tick කරන්න.
+
+Add... ගිහින් Support group එක add කරලා Read & execute (Allow) විතරක් tick කරන්න.
+
+Apply → OK කරන්න.Verification: Security tab එකේ Finance (Modify) සහ Support (Read & execute) පෙන්නන්න ඕනේ.
+
+---------2------------------------------
+
+
+2.Audit File System On කරන්න:
+
+Server Manager → Tools → Group Policy Management (GPMC) open කරලා Default Domain Controllers Policy උඩ Right-click → Edit කරන්න.
+
+Path: Computer Configuration → Policies → Windows Settings → Security Settings → Advanced Audit Policy Configuration → Audit Policies → Object Access → Audit File System.
+
+Configure the following audit events tick කරලා Success (අවශ්‍ය නම් Failure) දීලා OK කරන්න.Verification: Audit File System එකේ State එක Success (හෝ Success and Failure) කියලා පෙන්නන්න ඕනේ.
+------------
+3.Finance Folder එකට Auditing දාලා Policy Update කරන්න:D:\Shares\Finance → Properties → Security → Advanced → Auditing tab → Add click කරන්න.
+
+Select a principal ගිහින් Finance group එක තෝරලා, Type: Success (හෝ All), Read/Write permissions tick කරලා OK → Apply → OK කරන්න.
+
+ඊටපස්සේ PowerShell එකේ gpupdate /force run කරන්න.Verification: \\UNI-SRV01\FINShare එකට ගිහින් test file එකක් හදලා, Event Viewer → Windows Logs → Security එකේ Event ID 4663 එනවද කියලා බලන්න.
+
+
+-------------------------
+q6---------------
+
+IIS Role Install කරලා Website එක හදන්න (PowerShell)
+-----
+# 1. Install IIS Web Server Role with Management Tools
+Install-WindowsFeature -Name Web-Server -IncludeManagementTools
+
+# 2. Create Website Folder & Sample index.html
+New-Item -Path "C:\inetpub\wwwroot\univotech" -ItemType Directory -Force
+$html = @"
+<!DOCTYPE html>
+<html>
+<head><title>UNIVOTECH Intranet</title></head>
+<body style="font-family:Arial; text-align:center; margin-top:50px;">
+  <h1>Welcome to UNIVOTECH Intranet</h1>
+  <p>Hosted on UNI-SRV01 (univotech.local)</p>
+</body>
+</html>
+"@
+Set-Content -Path "C:\inetpub\wwwroot\univotech\index.html" -Value $html -Encoding UTF8
+
+# 3. Create New IIS Website on Port 8080 (or edit Host Header if needed)
+Import-Module WebAdministration
+if (Get-Website -Name "UnivoTechSite" -ErrorAction SilentlyContinue) {
+    Remove-Website -Name "UnivoTechSite"
+}
+New-Website -Name "UnivoTechSite" -Port 8080 -PhysicalPath "C:\inetpub\wwwroot\univotech" -Force
+
+# 4. Allow Port 8080 through Windows Firewall
+New-NetFirewallRule -DisplayName "IIS HTTP 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -ErrorAction SilentlyContinue
+
+# 5. Verify IIS Service & Site Status
+Get-Website | Select-Object Name, State, PhysicalPath, Bindings
+----------------------------------
+
+
+2. Browser එකෙන් Test කරන්න (Screenshot එක ගන්න)
+Server එකේ Browser එක (Edge/IE) open කරලා මේ addresses 2න් එකකට යන්න:
+
+http://localhost:8080
+
+[http://192.168.90.15:8080](http://192.168.90.15:8080)
+
+Verification: "Welcome to UNIVOTECH Intranet" කියන webpage එක load වෙන්න ඕනේ. (Exam එකට IIS Manager window එකයි, මේ Browser page එකයි Screenshot ගන්න!)
+
+-----------------------------------------------------
+
+Q7
+-----------------------
+40. Enable Audit Policy for Logon and Logoff Events
+PowerShell (Run as Administrator) එකේ මේ command එක run කරලා කෙලින්ම enable කරගන්න පුළුවන්:
+----------
+# Enable Success and Failure auditing for Logon and Logoff events
+auditpol /set /subcategory:"Logon" /success:enable /failure:enable
+auditpol /set /subcategory:"Logoff" /success:enable /failure:enable
+
+# Verify the settings
+auditpol /get /subcategory:"Logon","Logoff"
+
+
+------------
+(GUI එකෙන් කරන්න ඕනේ නම්: Group Policy Management → Default Domain Controllers Policy → Edit → Computer Configuration → Policies → Windows Settings → Security Settings → Advanced Audit Policy Configuration → Audit Policies → Logon/Logoff → Audit Logon සහ Audit Logoff දෙකටම Success & Failure tick කරලා gpupdate /force run කරන්න.)
+
+-----
+
+41. View and Confirm Logs in Event Viewer → Security Logs
+Start button එකේ Event Viewer කියලා search කරලා open කරන්න (නැත්නම් PowerShell එකේ eventvwr.msc ගහන්න).
+
+වම් පැත්තේ tree එකේ: Windows Logs → Security click කරන්න.
+
+දකුණු පැත්තේ Filter Current Log... click කරලා, <All Event IDs> තියෙන තැන මේ IDs ටයිප් කරලා OK කරන්න:
+
+<All Event IDs> කියලා තියෙන කොටුව click කරලා, ඒක මකලා මේ අංක ටික ටයිප් කරන්න:
+4624, 4625, 4634, 4647
+--------------------
+# 1. Logon සහ Logoff auditing ON කරන්න
+auditpol /set /subcategory:"Logon" /success:enable /failure:enable
+auditpol /set /subcategory:"Logoff" /success:enable /failure:enable
+
+# 2. Report එක ආපහු generate කරන්න
+& "C:\practice\Generate-StudentReport.ps1"
+---------------
+-------------GET RESULT----------
+
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+& "C:\practice\Generate-StudentReport.ps1"
+
+------------------------------
+
+
 
