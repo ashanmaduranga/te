@@ -1,0 +1,37 @@
+<Q1>
+PowerShell
+Get-NetAdapter
+--
+# 1. Static IP, Subnet Mask (255.255.255.0 = /24), Gateway & DNS
+New-NetIPAddress -InterfaceAlias "Ethernet0" -IPAddress 192.168.90.15 -PrefixLength 24 -DefaultGateway 192.168.90.1
+Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 192.168.90.15
+
+# 2. Enable Remote Desktop & Firewall
+Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+# 3. Enable Remote Management
+Configure-SMRemoting.exe -Enable
+
+# 4. Disable IE Enhanced Security Configuration (Administrators)
+Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}" -Name "IsInstalled" -Value 0
+
+# 5. Set Sri Lanka Time Zone
+Set-TimeZone -Id "Sri Lanka Standard Time"
+
+# 6. Rename Computer to UNI-SRV01 & Restart
+Rename-Computer -NewName "UNI-SRV01" -Restart
+--
+
+Q2
+Install-WindowsFeature -Name AD DS
+
+Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools
+
+#
+Install-ADDSForest -DomainName "univotech.local" `
+    -DomainNetbiosName "UNIVOTECH" `
+    -InstallDns:$true `
+    -SafeModeAdministratorPassword (ConvertTo-SecureString "Unv@2026!Pass" -AsPlainText -Force) `
+    -Force
+
