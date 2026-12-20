@@ -1,7 +1,7 @@
 <Q1>---------------------------------------------------
 PowerShell
 Get-NetAdapter
---
+------------
 # 1. Static IP, Subnet Mask (255.255.255.0 = /24), Gateway & DNS
 New-NetIPAddress -InterfaceAlias "Ethernet0" -IPAddress 192.168.90.15 -PrefixLength 24 -DefaultGateway 192.168.90.1
 Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 192.168.90.15
